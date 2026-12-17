@@ -79,11 +79,62 @@ python analysis/tables_p1.py
 python analysis/size_p1.py
 ```
 
+### Retraining check, Rashomon search, size and margin controls
+
+These scripts use the result files of the runs above. Trained models are cached in
+`results/model_cache/` (set `MMCE_CACHE` to change it). All except `rashomon_search`
+call the withheld module and need it to run.
+
+| Script | What it does |
+|---|---|
+| `experiments/rashomon_search.py` | random hyper-parameter search in two stages (stage 2 samples around the best configuration of stage 1) |
+| `experiments/rashomon_transfer.py` | the main protocol on the configurations within `--eps` of the best one, including the multi-model explainer on held-out models |
+| `experiments/retraining_check.py` | deletes each explanation from the training data, retrains the model and compares with the fold-in |
+| `experiments/size_margin_controls.py` | exact greedy padded to the size of the first-order explanation, padded with random items, or continued to a margin; `--mode budget50` varies budget and list length |
+| `experiments/multiplicity_common.py` | shared code: faster ALS solvers, model cache, user sample, margins and model disagreement, process pool |
+
+```
+python -m experiments.rashomon_search --dataset ml1m --model iALS --n 40
+python -m experiments.rashomon_search --dataset ml1m --model iALS --n 30 --stage 2
+python -m experiments.rashomon_transfer --dataset ml1m --model iALS --eps 0.05
+python -m experiments.rashomon_transfer --dataset ml1m --model iALS --eps 0.05 --pick spread
+python -m experiments.retraining_check --cond ml1m_iALS
+python -m experiments.size_margin_controls --cond ml1m_iALS_seeds
+python -m experiments.size_margin_controls --cond ml1m_iALS_seeds --mode budget50
+```
+
+Repeat the search (Yelp: `--n 24`, then `--n 20 --stage 2`) and the transfer runs
+(`--eps` 0.01, 0.02, 0.05, 0.1) for ml1m iALS and ALS, and amazon, douban and yelp iALS.
+The retraining check takes `ml1m_iALS`, `ml1m_ALS` and `amazon_iALS`; the controls take
+`<dataset>_<model>_seeds` or `<dataset>_<model>_rashomon` (the sets of `p1_multiplicity`).
+
+Statistics (user bootstrap intervals, Wilcoxon tests with Holm correction, GEE, and the
+check of the sufficient condition for transfer):
+
+```
+python -m analysis.transfer_statistics
+python -m analysis.agreement_and_sets
+python analysis/print_tables.py
+```
+
+| Table in the paper | Experiment | Values in `analysis/out/` |
+|---|---|---|
+| 1 Datasets | `prepare_data.py` | LaTeX table from `analysis/tables_p1.py` |
+| 2 Retraining | `retraining_check` | `multiplicity_retrain.csv` |
+| 3 Transfer | `p1_multiplicity`, `rashomon_transfer` | `multiplicity_transfer_ci.csv`, `multiplicity_jaccard.csv`, `multiplicity_sets.csv` |
+| 4 Rashomon against seeds (GEE) | same runs | `multiplicity_gee.csv`, `multiplicity_gee_by_cell.csv` |
+| 5 Size, 6 Margin | `size_margin_controls` | `multiplicity_sizectl.csv` |
+| 7 Sufficient condition | `size_margin_controls`, `rashomon_transfer` | `multiplicity_margin_auc.csv` |
+| 8 Sensitivity | `rashomon_transfer`, `size_margin_controls --mode budget50` | `multiplicity_transfer_ci.csv`, `multiplicity_budget50.csv` |
+| 9 Multi-model explainer | `p1_multiplicity`, `rashomon_transfer` | `multiplicity_robust_all.csv` |
+| A.10 SGD, B.11 Grid sets | `p1_multiplicity` (`--mode sgd`, `--mode rashomon`) | `multiplicity_transfer_ci.csv`, `multiplicity_jaccard.csv`, `multiplicity_robust_all.csv` |
+| C.12 Configurations | `rashomon_search`, `tune_als` | `multiplicity_search_best.csv` |
+
 ## Outputs
 
-`analysis/out/` holds the aggregated CSV files. Table and figure scripts write
-LaTeX tables and PDF figures to `paper/` (set `PAPER_DIR` to change it). No
-number in the paper is typed by hand: every table is produced by these scripts.
+`analysis/out/` holds the aggregated CSV files. `tables_p1.py` and
+`size_p1.py` also write LaTeX tables and figures to `paper/` (set `PAPER_DIR` to change
+it); the values of the other tables are in the CSV files listed above.
 
 ## Citation
 
